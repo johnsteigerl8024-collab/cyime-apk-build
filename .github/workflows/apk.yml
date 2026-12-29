@@ -31,7 +31,7 @@ jobs:
 
       - name: Apply patch
         working-directory: source
-        run: git apply --3way ../build-config/CyIME-no-formula-auto-commit.patch
+        run: git apply --recount --3way ../build-config/CyIME-no-formula-auto-commit.patch
 
       - uses: actions/setup-java@v4
         with:
