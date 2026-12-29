@@ -1,31 +1,51 @@
 name: Build my APK
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout CyIME source
+        uses: actions/checkout@v4
         with:
+          repository: Cyletix/CyIME
+          ref: main
+          path: source
           submodules: recursive
           fetch-depth: 0
 
-      - name: Apply patch
-        run: git apply --3way CyIME-no-formula-auto-commit.patch
+      - name: Checkout build configuration and patch
+        uses: actions/checkout@v4
+        with:
+          repository: johnsteigerl8024-collab/cyime-apk-build
+          ref: main
+          path: build-config
 
-      - uses: actions/setup-java@v5
+      - name: Apply patch
+        working-directory: source
+        run: git apply --3way ../build-config/CyIME-no-formula-auto-commit.patch
+
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
           cache: gradle
+          cache-dependency-path: source/**/*.gradle*
 
-      - uses: android-actions/setup-android@v4
+      - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
 
       - name: Install NDK and build tools
+        working-directory: source
         run: |
           sdkmanager "ndk;29.0.14206865"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> $GITHUB_ENV
@@ -34,12 +54,14 @@ jobs:
           sudo apt-get install -y cmake ninja-build
 
       - name: Build APK
+        working-directory: source
         run: |
           chmod +x gradlew
           ./gradlew downloadOnnx --no-daemon
           ./gradlew assembleDebug --no-daemon
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v4
         with:
           name: apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: source/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
