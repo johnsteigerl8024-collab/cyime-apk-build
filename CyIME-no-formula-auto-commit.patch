@@ -697,7 +697,8 @@ index 570890834..8a56c2a00 100644
                      Text("↩ 撤回", fontSize = 12.sp, modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp))
                  }
              }
--            // 公式开关是浮在画板右上角的实心小按钮，不用对钩：开启时强调色填满、文字在黑白里取反差大的；-            // 关闭时用主题功能键的底色（强制不透明）和文字色，不加描边。
+-            // 公式开关是浮在画板右上角的实心小按钮，不用对钩：开启时强调色填满、文字在黑白里取反差大的；
+-            // 关闭时用主题功能键的底色（强制不透明）和文字色，不加描边。
 -            if (formulaShown) Surface(
 -                onClick = {
 -                    if (!formulaAvailable) {
