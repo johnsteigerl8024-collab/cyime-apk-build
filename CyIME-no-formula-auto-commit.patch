@@ -697,8 +697,7 @@ index 570890834..8a56c2a00 100644
                      Text("↩ 撤回", fontSize = 12.sp, modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp))
                  }
              }
--            // 公式开关是浮在画板右上角的实心小按钮，不用对钩：开启时强调色填满、文字在黑白里取反差大的；
--            // 关闭时用主题功能键的底色（强制不透明）和文字色，不加描边。
+-            // 公式开关是浮在画板右上角的实心小按钮，不用对钩：开启时强调色填满、文字在黑白里取反差大的；-            // 关闭时用主题功能键的底色（强制不透明）和文字色，不加描边。
 -            if (formulaShown) Surface(
 -                onClick = {
 -                    if (!formulaAvailable) {
@@ -998,3 +997,220 @@ index d67e5c6d8..7abd6f6ee 100644
 -        val feats = FormulaRecognizer.featurize(strokes(), meta)!!
 -        val segs = FormulaRecognizer.segments(feats, meta)
 +        val feats = InkPreprocess.featurize(strokes(), meta)!!
++        val segs = InkPreprocess.segments(feats, meta)
+         assertEquals(listOf(11, 14, 13, 14, 2), segs.map { it.points.size })
+         val expectedC = listOf(
+             floatArrayOf(0.406f, 0.2896f, 0.6089f, 0.5791f, 1f, 1f, 0f, 1f),
+@@ -58,28 +58,28 @@ class FormulaRecognizerPreprocessTest {
+     @Test fun detokenizeSpacesOnlyBetweenCommandAndLetter() {
+         val table = listOf("<pad>", "<bos>", "<eos>", "<unk>", "\\alpha", "x", "^", "{", "2", "}", "\\frac", "\\cdot")
+         // \alpha x^{2}，\frac{x}，\cdot 2
+-        assertEquals("\\alpha x^{2}", FormulaRecognizer.detokenize(listOf(4, 5, 6, 7, 8, 9), table))
+-        assertEquals("\\frac{x}", FormulaRecognizer.detokenize(listOf(10, 7, 5, 9), table))
+-        assertEquals("\\cdot2", FormulaRecognizer.detokenize(listOf(11, 8), table))
++        assertEquals("\\alpha x^{2}", InkPreprocess.detokenize(listOf(4, 5, 6, 7, 8, 9), table))
++        assertEquals("\\frac{x}", InkPreprocess.detokenize(listOf(10, 7, 5, 9), table))
++        assertEquals("\\cdot2", InkPreprocess.detokenize(listOf(11, 8), table))
+     }
+ 
+     @Test fun sparseStrokesAreFilledInButDenseWritingIsLeftAlone() {
+         // 只有 3 个采样点的“L”：补到与正常书写相近的密度
+         val sparse = listOf(listOf(650f to 120f, 650f to 450f, 850f to 450f))
+-        val filled = FormulaRecognizer.densify(sparse, meta).single()
++        val filled = InkPreprocess.densify(sparse, meta).single()
+         assertEquals(650f to 120f, filled.first())
+         assertEquals(850f to 450f, filled.last())
+         assertEquals(true, filled.size > 50)
+         // 正常书写的点本来就密（这里每 2 像素一个点）：一点不变
+         val written = listOf((0..165).map { 650f to 120f + it * 2 } + (1..100).map { 650f + it * 2 to 450f })
+-        assertEquals(written, FormulaRecognizer.densify(written, meta))
++        assertEquals(written, InkPreprocess.densify(written, meta))
+     }
+     @Test fun longFormulaOverThePointLimitIsSampledMoreCoarselyInsteadOfDropped() {
+         // 一行很长的公式：按训练时的点距约 1800 个点，超过 1024；放宽点距后仍能送进模型，左右顺序不变
+         val strokes = (0 until 60).map { c ->
+             (0..100).map { k -> c * 30f to k.toFloat() }
+         }
+-        val rows = FormulaRecognizer.featurize(strokes, meta)
++        val rows = InkPreprocess.featurize(strokes, meta)
+         assertTrue(rows != null && rows.sumOf { it.size } <= meta.maxPoints)
+         assertEquals(60, rows!!.size)
+         assertTrue(rows.first().first()[0] < rows.last().first()[0])
+diff --git a/app/src/test/java/com/kingzcheung/xime/settings/SettingsRoundTripTest.kt b/app/src/test/java/com/kingzcheung/xime/settings/SettingsRoundTripTest.kt
+index 95e540d07..7f1980171 100644
+--- a/app/src/test/java/com/kingzcheung/xime/settings/SettingsRoundTripTest.kt
++++ b/app/src/test/java/com/kingzcheung/xime/settings/SettingsRoundTripTest.kt
+@@ -3,7 +3,6 @@ package com.kingzcheung.xime.settings
+ import android.content.Context
+ import android.content.SharedPreferences
+ import com.kingzcheung.xime.ui.keyboard.CursorGestureMode
+-import com.kingzcheung.xime.ui.keyboard.FormulaDelimiter
+ import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
+ import com.kingzcheung.xime.ui.keyboard.KeySlide
+ import com.kingzcheung.xime.ui.keyboard.KeySlides
+@@ -93,7 +92,7 @@ class SettingsRoundTripTest {
+             fourteenLetterSwipe = false, fourteenLetterSwipeDp = 30f, symbolInputMode = SymbolInputMode.LONG_PRESS, symbolLongPressSeconds = 0.45f,
+             reverseSymbolSwipe = true, clearAllWhileComposing = true, clearBeforeCursorOnly = true, kanaDirectionHints = true, flickDirectionDisc = false,
+             letterLongPressMenu = true, cursorStepDp = 14f, cursorSwipeLines = 1.75f, keyTextScale = 1.3f, handwritingPauseSeconds = 0.8f,
+-            formulaDelimiter = FormulaDelimiter.entries.last { it != FormulaDelimiter.DOLLAR }, fixedSymbols = "，\n。",
++            handwritingAutoCommitFirst = false, fixedSymbols = "，\n。",
+             qwertyStagger = QwertyStaggerMode.PHYSICAL, qwertyStaggerCustom = 0.25f,
+             qwertyCommaKey = false, qwertyPeriodKey = false, shiftTapLocks = true,
+             // 英文长按弹出哪些分类（12-14）。
+diff --git a/app/src/test/java/com/kingzcheung/xime/ui/keyboard/HandwritingFormulaPreviewBandTest.kt b/app/src/test/java/com/kingzcheung/xime/ui/keyboard/HandwritingFormulaPreviewBandTest.kt
+deleted file mode 100644
+index 26044c342..000000000
+--- a/app/src/test/java/com/kingzcheung/xime/ui/keyboard/HandwritingFormulaPreviewBandTest.kt
++++ /dev/null
+@@ -1,25 +0,0 @@
+-package com.kingzcheung.xime.ui.keyboard
+-
+-import androidx.compose.ui.unit.dp
+-import org.junit.Assert.assertEquals
+-import org.junit.Assert.assertTrue
+-import org.junit.Test
+-
+-/** 公式预览在横屏矮画板上不压住中间写字的地方（B 站 11-18：横屏公式模式被挡住三分之一）。 */
+-class HandwritingFormulaPreviewBandTest {
+-    @Test fun `tall portrait canvas keeps the preview below the toggle row`() {
+-        val band = formulaPreviewBand(220.dp)
+-        assertEquals(44.dp, band.top)
+-        assertEquals(52.dp, band.height)
+-    }
+-
+-    @Test fun `short landscape canvas moves the preview into the toggle row`() {
+-        for (height in listOf(110.dp, 130.dp, 160.dp)) {
+-            val band = formulaPreviewBand(height)
+-            // 预览底边不超过公式按钮那一行（8dp 外边距 + 约 32dp），下面整块留给写字。
+-            assertTrue("$height", band.top + band.height <= 44.dp)
+-            // 右边让开「公式」按钮（约 60dp 宽 + 8dp 外边距）。
+-            assertTrue("$height", band.end >= 76.dp)
+-        }
+-    }
+-}
+diff --git a/app/src/test/java/com/kingzcheung/xime/ui/render/HandwritingPanelContractTest.kt b/app/src/test/java/com/kingzcheung/xime/ui/render/HandwritingPanelContractTest.kt
+index 2f541095e..7b612c834 100644
+--- a/app/src/test/java/com/kingzcheung/xime/ui/render/HandwritingPanelContractTest.kt
++++ b/app/src/test/java/com/kingzcheung/xime/ui/render/HandwritingPanelContractTest.kt
+@@ -15,7 +15,6 @@ import androidx.compose.ui.platform.testTag
+ import androidx.compose.ui.unit.dp
+ import androidx.test.core.app.ApplicationProvider
+ import androidx.test.ext.junit.runners.AndroidJUnit4
+-import com.kingzcheung.xime.handwriting.FormulaRecognizer
+ import com.kingzcheung.xime.settings.FrostedGlassConfig
+ import com.kingzcheung.xime.settings.InputLanguage
+ import com.kingzcheung.xime.settings.KeysConfigHelper
+@@ -130,31 +129,8 @@ class HandwritingPanelContractTest {
+         assertTrue(rule.onAllNodesWithText("英文手写", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+     }
+ 
+-    @Test fun formulaButtonOnlyInEnglish() {
+-        show(InputLanguage.CHINESE)
+-        assertFalse("中文手写不该有公式按钮", exists("handwriting-formula-toggle"))
+-    }
+-
+-    @Test fun formulaButtonShownInEnglish() {
++    @Test fun noFormulaButton() {
+         show(InputLanguage.ENGLISH)
+-        assertTrue("英文手写要有公式按钮", exists("handwriting-formula-toggle"))
+-    }
+-
+-    @Test fun japaneseHasNoFormulaButton() {
+-        show(InputLanguage.JAPANESE)
+-        assertFalse("日语手写不该有公式按钮", exists("handwriting-formula-toggle"))
+-        // 缺公式模型时（假名比对要用它）说清楚去哪下载，不说「暂不支持」
+-        if (exists("handwriting-unavailable")) assertTrue(
+-            rule.onAllNodesWithText("公式手写模型", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+-    }
+-
+-    @Test fun formulaWithoutModelOpensItsDownloadPage() {
+-        assertFalse("测试环境里不该有公式模型", FormulaRecognizer.isAvailable(app))
+-        show(InputLanguage.ENGLISH)
+-        rule.onNodeWithTag("handwriting-formula-toggle").performClick()
+-        rule.waitForIdle()
+-        val started = shadowOf(app).nextStartedActivity
+-        assertNotNull("点公式应该打开设置", started)
+-        assertEquals("model_market_detail/${FormulaRecognizer.MODEL_ID}", started.getStringExtra("open_fragment"))
++        assertFalse("公式功能已删除", exists("handwriting-formula-toggle"))
+     }
+ }
+diff --git a/scripts/p0_lint_baseline.json b/scripts/p0_lint_baseline.json
+index 0cf22dbbe..7db2d6e8d 100644
+--- a/scripts/p0_lint_baseline.json
++++ b/scripts/p0_lint_baseline.json
+@@ -152,7 +152,6 @@
+   "app/src/main/java/com/kingzcheung/xime/gloss/CandidateGlossary.kt": 3,
+   "app/src/main/java/com/kingzcheung/xime/handwriting/CyInkZhRecognizer.kt": 2,
+   "app/src/main/java/com/kingzcheung/xime/handwriting/EnglishWordSpacing.kt": 1,
+-  "app/src/main/java/com/kingzcheung/xime/handwriting/FormulaRecognizer.kt": 2,
+   "app/src/main/java/com/kingzcheung/xime/handwriting/HandwritingCandidatePolicy.kt": 1,
+   "app/src/main/java/com/kingzcheung/xime/handwriting/HandwritingJoin.kt": 3,
+   "app/src/main/java/com/kingzcheung/xime/handwriting/HandwritingParts.kt": 4,
+diff --git a/tools/handwriting_training/build_latin_defaults.py b/tools/handwriting_training/build_latin_defaults.py
+deleted file mode 100644
+index d462a664a..000000000
+--- a/tools/handwriting_training/build_latin_defaults.py
++++ /dev/null
+@@ -1,62 +0,0 @@
+-"""英文手写内置模板：从 MathWriting 单字符样本里每个字母 / 数字取几份不同人的笔迹，存成笔画。
+-
+-    python build_latin_defaults.py [--mathwriting <converted 目录>] [--per-label 8]
+-
+-输出 app/src/main/assets/handwriting/latin_default_strokes.json（格式同 kana_default_strokes.json）。
+-特征由设备上的公式模型第一次打开英文手写时现算并缓存（公式模型不在安装包里，没法预算）。
+-离线评估：只用个人模板时别人写的字母首选约 72%，每个字母加 5～20 份内置模板后约 98%（不分大小写）。
+-"""
+-from __future__ import annotations
+-
+-import argparse
+-import gzip
+-import json
+-import pathlib
+-import random
+-import string
+-
+-LABELS = set(string.ascii_letters + string.digits)
+-
+-
+-def simplify(stroke, step):
+-    """丢掉离上一个保留点太近的点（公式模型编码前本来就会按最小步长重采样），文件小一半以上。"""
+-    out = [stroke[0]]
+-    for p in stroke[1:]:
+-        if abs(p[0] - out[-1][0]) + abs(p[1] - out[-1][1]) >= step:
+-            out.append(p)
+-    if out[-1] != stroke[-1]:
+-        out.append(stroke[-1])
+-    return [[round(x, 1), round(y, 1)] for x, y in out]
+-
+-
+-def main() -> int:
+-    ap = argparse.ArgumentParser()
+-    ap.add_argument("--mathwriting", default="D:/CyIME-Data/datasets/mathwriting/converted")
+-    ap.add_argument("--per-label", type=int, default=8)
+-    ap.add_argument("--out", default=str(pathlib.Path(__file__).resolve().parents[2] / "app/src/main/assets/handwriting/latin_default_strokes.json"))
+-    args = ap.parse_args()
+-    by: dict[str, list] = {}
+-    with gzip.open(pathlib.Path(args.mathwriting) / "symbols.jsonl.gz", "rt", encoding="utf-8") as f:
+-        for line in f:
+-            s = json.loads(line)
+-            if s["label"] in LABELS:
+-                by.setdefault(s["label"], []).append(s["strokes"])
+-    rnd = random.Random(0)
+-    chars = {}
+-    for label in sorted(by):
+-        samples = by[label]
+-        rnd.shuffle(samples)
+-        picked = []
+-        for st in samples[: args.per_label]:
+-            xs = [p[0] for q in st for p in q]
+-            ys = [p[1] for q in st for p in q]
+-            size = max(max(xs) - min(xs), max(ys) - min(ys), 1e-6)
+-            picked.append([simplify([(p[0], p[1]) for p in q], size * 0.01) for q in st if q])
+-        chars[label] = picked
+-    pathlib.Path(args.out).write_text(json.dumps({"source": "MathWriting symbols", "chars": chars}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+-    print(len(chars), "labels", sum(len(v) for v in chars.values()), "samples ->", args.out, pathlib.Path(args.out).stat().st_size // 1024, "KB")
+-    return 0
+-
+-
+-if __name__ == "__main__":
+-    raise SystemExit(main())
